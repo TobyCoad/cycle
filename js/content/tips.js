@@ -130,7 +130,7 @@ export const TIPS = {
     },
     {
       title: 'Your data stays yours',
-      body: 'Everything you log lives only on this device — no cloud, no account, no sharing. Export a backup now and then to keep it safe.'
+      body: 'Everything you log lives on this device — no account, no sharing. Turn on encrypted backup in Settings to keep it safe.'
     },
     {
       title: 'Notes are gold',

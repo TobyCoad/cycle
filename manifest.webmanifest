@@ -1,7 +1,7 @@
 {
   "name": "Cycle",
   "short_name": "Cycle",
-  "description": "Local-first period tracker. All data stays on your device.",
+  "description": "Local-first period tracker. Your data stays on your device, with optional encrypted backup.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",

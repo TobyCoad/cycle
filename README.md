@@ -1,6 +1,6 @@
 # Cycle — local-first period tracker
 
-A period-tracking PWA with predictions, a calendar, insights charts, daily logging, PIN lock and reminders — **with every byte of data staying on your device**. No accounts, no backend, no analytics, no external network calls. Everything runs from static files and stores data in your browser's IndexedDB.
+A period-tracking PWA with predictions, a calendar, insights charts, daily logging and reminders — **local-first: your data lives on your device**. No accounts, no analytics. Everything runs from static files and stores data in your browser's IndexedDB. The one optional network feature is an end-to-end encrypted backup, off by default.
 
 ## Run it
 
@@ -16,7 +16,7 @@ Note: opening `index.html` directly from the file system will not work — ES mo
 
 ## Install on iPhone
 
-The app is hosted at **https://tobycoad.github.io/cycle/** (static files only — your data still never leaves your device).
+The app is hosted at **https://tobycoad.github.io/cycle/** (static files only — your data stays on your device unless you turn on encrypted backup).
 
 1. On the iPhone, open Safari and go to `https://tobycoad.github.io/cycle/`.
 2. Tap the **Share** button (square with arrow).
@@ -32,25 +32,50 @@ version in the background (on launch, on re-focus, and hourly) and show an
 **"An update is ready 🎀 tap to refresh"** pill — one tap applies it. Bump
 `CACHE_VERSION` in `sw.js` on every deploy so the precache refreshes.
 
-## Back up your data — regularly
+## Back up your data
 
-Your data lives only in this browser's IndexedDB. **iOS can evict a web app's storage** if the app is unused for a while or the device is low on space — and that would silently delete your history. Protect yourself:
+Your data lives in this browser's IndexedDB. **Phones can clear a web app's storage** (low space, a Safari tab unused for a week), and on iOS **deleting the home-screen icon deletes the app's data**. Two ways to stay safe:
 
-- Go to **Settings → Data → Export backup** regularly. It downloads a `period-backup-YYYY-MM-DD.json` file.
+### Encrypted backup (automatic)
+
+**Settings → Backup → Encrypted backup.** The app makes a 20-character recovery code on the device, encrypts the whole export with a key derived from it (PBKDF2 → AES-256-GCM, via WebCrypto), and uploads only the ciphertext a few seconds after each change. The server (`worker/`, a Cloudflare Worker + D1) stores opaque blobs filed under a hash of a token derived from the code; it never sees the code, the key or the contents.
+
+- **Restore:** on an empty app tap **Restore from a backup** on the welcome card (or Settings → Backup), type the code, confirm.
+- **Snapshots:** one copy per day written, newest seven kept — the restore sheet lets you pick an earlier one.
+- **Guards:** an empty app never uploads, and an app that has lost most of its logs pauses instead of overwriting the backup.
+- **No reset:** lose the code *and* the device data and the backup cannot be opened by anyone. Anyone with the code can read it.
+- **One device at a time:** it is a backup, not a sync — two devices on one code overwrite each other.
+- Turning it off deletes the server copy. "Delete all data" does not.
+
+### Backup file (manual)
+
+- **Settings → Data → Export backup** downloads a `period-backup-YYYY-MM-DD.json` file.
 - Store the file somewhere safe (Files app, private cloud folder — your choice).
-- Restore any backup via **Settings → Data → Import** (this replaces all current data).
+- Restore it via **Settings → Data → Import** (this replaces all current data).
 
 ## Notification limitations (honest version)
 
-Reminders (period due, fertile window, ovulation, pill) are computed and shown **when you open the app**. On iOS, an installed web app cannot wake itself up in the background to push a notification — true push requires a server, and this app deliberately has none. So treat reminders as "shown at launch", and open the app daily (or enable the daily log reminder) for best results.
+Reminders (period due, fertile window, ovulation, pill) are computed and shown **when you open the app**. On iOS, an installed web app cannot wake itself up in the background to push a notification — true push requires a push server, and this app deliberately has none. So treat reminders as "shown at launch", and open the app daily (or enable the daily log reminder) for best results.
 
 ## Privacy
 
-- 100% local. Data never leaves this device unless you export it yourself.
-- No accounts, no cloud, no analytics, no third-party requests of any kind.
-- Optional 4-digit PIN lock (Settings → Privacy) — stored as a salted SHA-256 hash.
-- "Delete all data" in Settings wipes everything instantly.
+- Local-first. Data never leaves this device unless you export it yourself or turn on encrypted backup.
+- With backup on, the only thing sent is ciphertext that cannot be read without your recovery code. The backup server can see that a blob of some size was uploaded, when, and from which IP address — nothing else.
+- No accounts, no analytics, no other network requests of any kind.
+- "Delete all data" in Settings wipes this device instantly.
 
 ## Development
 
-Static files, vanilla ES modules, no build step. `tests.html` runs the unit tests for the cycle model and predictions — open http://localhost:5610/tests.html.
+Static files, vanilla ES modules, no build step. `tests.html` runs the unit tests for the cycle model, predictions and backup encryption — open http://localhost:5610/tests.html.
+
+### Backup server
+
+`worker/` is the whole backend: one Worker file and a D1 table it creates on first use.
+
+```
+cd worker
+npm install
+npx wrangler dev --port 8787     # local server + local database; the app on localhost:5610 uses it
+```
+
+Deploy: `npx wrangler login`, `npx wrangler d1 create cycle-backup` (paste the id into `wrangler.toml`), `npx wrangler deploy`, then put the worker URL in `ENDPOINTS` in `js/backup.js`. Allowed web origins are listed at the top of `worker/src/index.js`.

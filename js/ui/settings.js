@@ -3,6 +3,9 @@ import { getSettings, saveSettings, exportJSON, importJSON, getAllLogs, todayStr
 import { requestPermission, formatTime12 } from '../reminders.js';
 import { getPeriods } from '../model.js';
 import { BUNNY_MASCOT } from '../art.js';
+import { esc, toast, openSheet } from './sheet.js';
+import { backupSectionHTML, wireBackupSection } from './backup-ui.js';
+import { backupState } from '../backup.js';
 
 const APP_VERSION = '1.0.0';
 
@@ -13,40 +16,9 @@ const REMINDER_DEFAULTS = {
   log: false
 };
 
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
-}
-
 function switchHtml(id, on, label, dataAttr) {
   return `<button type="button" id="${id}" class="switch${on ? ' on' : ''}" role="switch" ` +
          `aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(label)}"${dataAttr || ''}></button>`;
-}
-
-/* ---------- toast ---------- */
-function toast(message) {
-  const prev = document.querySelector('.set-toast');
-  if (prev) prev.remove();
-  const t = document.createElement('div');
-  t.className = 'set-toast';
-  t.textContent = message;
-  document.body.appendChild(t);
-  requestAnimationFrame(() => t.classList.add('show'));
-  setTimeout(() => {
-    t.classList.remove('show');
-    setTimeout(() => t.remove(), 350);
-  }, 2000);
-}
-
-/* ---------- promise-based bottom sheets (mounted on body so screen
-   re-renders triggered by 'data-changed' can't destroy them) ---------- */
-function openSheet(innerHtml) {
-  const backdrop = document.createElement('div');
-  backdrop.className = 'set-backdrop';
-  backdrop.innerHTML = `<div class="sheet set-sheet" role="dialog" aria-modal="true">${innerHtml}</div>`;
-  document.body.appendChild(backdrop);
-  return backdrop;
 }
 
 function askDate(title, subtitle, defaultDate) {
@@ -312,8 +284,10 @@ export default {
           ${switchHtml('set-rem-log', r.log, 'Daily log reminder', ' data-rkey="log"')}
         </div>
         <p class="set-note">On iPhone, reminders appear when you open the app — installed web apps
-        can’t send true push notifications without a server, and this app never talks to one.</p>
+        can’t send true push notifications without a push server, and Cycle doesn’t have one.</p>
       </div>
+
+      ${backupSectionHTML()}
 
       <div class="section-title">Data</div>
       <div class="card set-card">
@@ -336,17 +310,21 @@ export default {
       <div class="card set-card set-about">
         <div class="bunny-art" aria-hidden="true">${BUNNY_MASCOT}</div>
         <div class="set-about-name">Cycle <span class="set-about-version">v${APP_VERSION}</span></div>
-        <p class="set-about-text">100% local — no data ever leaves your device. There is no account,
-        no cloud, no analytics and no network requests. Everything you log is stored only in this
-        browser’s storage on this device.</p>
-        <p class="set-about-text set-hint">Tip: iOS can evict web-app storage that hasn’t been used
-        for a while — export a backup every so often to keep your history safe.</p>
+        <p class="set-about-text">Local-first — everything you log is stored in this browser’s
+        storage on this device. There is no account and no analytics. Nothing leaves your phone
+        unless you turn on encrypted backup, and then only a locked copy that can’t be read
+        without your recovery code.</p>
+        <p class="set-about-text set-hint">Tip: phones can clear a web app’s storage, and deleting
+        the home-screen icon deletes its data — turn on encrypted backup or export a backup
+        file every so often to keep your history safe.</p>
         <p class="set-about-text set-hint">Cycle offers general wellbeing information only and is
         not a medical device or a contraceptive. For health concerns, talk to a clinician.</p>
       </div>
     </div>`;
 
     const $ = (sel) => el.querySelector(sel);
+
+    wireBackupSection(el);
 
     /* ----- Profile ----- */
     const nameInput = $('#set-name');
@@ -503,7 +481,10 @@ export default {
 
     /* ----- Data: delete all ----- */
     $('#set-delete').addEventListener('click', async () => {
-      if (!confirm('Delete ALL data? This removes every log and setting from this device.')) return;
+      const keepsCloud = backupState().enabled
+        ? ' Your encrypted cloud backup is kept — turn backup off first if you want that gone too.'
+        : '';
+      if (!confirm('Delete ALL data? This removes every log and setting from this device.' + keepsCloud)) return;
       if (!confirm('Are you absolutely sure? This cannot be undone.')) return;
       try {
         await importJSON(JSON.stringify({

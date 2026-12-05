@@ -238,6 +238,45 @@
        prof[5], { day: 6, avgPain: null, maxPain: null, avgFlow: null, n: 0 });
     eq('cycleDayProfile: empty logs -> empty array', cycleDayProfile([]), []);
 
+    // ---- encrypted backup: recovery code + crypto ----
+    const bk = await import('./js/backup.js');
+    const codeA = bk.generateCode();
+    assert('backup: generated code is 20 characters from the safe alphabet',
+           /^[0-9A-HJKMNP-TV-Z]{20}$/.test(codeA), codeA);
+    assert('backup: two generated codes differ', codeA !== bk.generateCode());
+    eq('backup: formatCode groups in fours',
+       bk.formatCode('0123456789ABCDEFGHJK'), '0123-4567-89AB-CDEF-GHJK');
+    eq('backup: normalizeCode forgives case, dashes, spaces and O/I/L look-alikes',
+       bk.normalizeCode(' o1il-4567 89ab-cdef-ghjk '), '01114567' + '89ABCDEFGHJK');
+    eq('backup: normalizeCode round-trips a formatted code',
+       bk.normalizeCode(bk.formatCode(codeA)), codeA);
+    eq('backup: normalizeCode rejects the wrong length', bk.normalizeCode('ABCD-EFGH'), null);
+    eq('backup: normalizeCode rejects U (not in the alphabet)',
+       bk.normalizeCode('UUUU-UUUU-UUUU-UUUU-UUUU'), null);
+
+    const keysA = await bk.deriveKeys('0123456789ABCDEFGHJK');
+    const keysB = await bk.deriveKeys('0123456789ABCDEFGHJM');
+    assert('backup: server token is 64 hex chars', /^[0-9a-f]{64}$/.test(keysA.token), keysA.token);
+    assert('backup: different codes give different tokens', keysA.token !== keysB.token);
+
+    const secret = JSON.stringify({ version: 1, logs: [{ date: '2026-01-02', notes: 'cramps ♥ day 2' }], settings: {} });
+    const sealed = await bk.encryptBackup(secret, keysA.key);
+    eq('backup: blob starts with the CYB1 magic', [...sealed.slice(0, 4)], [0x43, 0x59, 0x42, 0x31]);
+    assert('backup: ciphertext does not contain the plaintext',
+           !new TextDecoder('latin1').decode(sealed).includes('cramps'));
+    eq('backup: decrypt returns the original text', await bk.decryptBackup(sealed, keysA.key), secret);
+    const sealedAgain = await bk.encryptBackup(secret, keysA.key);
+    assert('backup: same data encrypts differently each time (fresh IV)',
+           sealed.join() !== sealedAgain.join());
+    let wrongKeyFailed = false;
+    try { await bk.decryptBackup(sealed, keysB.key); } catch (e) { wrongKeyFailed = true; }
+    assert('backup: the wrong code cannot decrypt', wrongKeyFailed);
+    const tampered = sealed.slice();
+    tampered[tampered.length - 1] ^= 1;
+    let tamperFailed = false;
+    try { await bk.decryptBackup(tampered, keysA.key); } catch (e) { tamperFailed = true; }
+    assert('backup: a tampered blob is rejected', tamperFailed);
+
     // ---- render ----
     const ul = document.getElementById('results');
     let passed = 0;

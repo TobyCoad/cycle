@@ -830,3 +830,13 @@
   font-size: 12.5px;
   color: var(--muted);
 }
+
+/* Welcome card: secondary "restore" action under the primary button */
+.onboard-card .onboard-restore {
+  display: flex;
+  margin: 10px auto 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--cherry);
+  font-weight: 700;
+}

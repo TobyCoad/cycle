@@ -592,7 +592,7 @@ export default {
         <div class="ins-tiles">${tiles}</div>
         ${body}
         <button id="ins-export" type="button" class="btn btn-primary ins-export">Export health report</button>
-        <p class="ins-privacy">Generated locally — data never leaves this device.</p>
+        <p class="ins-privacy">Generated locally on this device.</p>
       </div>`;
 
     const btn = el.querySelector('#ins-export');

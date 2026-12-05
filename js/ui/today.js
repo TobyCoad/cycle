@@ -7,6 +7,7 @@ import { FLOWS, SYMPTOMS, MOODS, DISCHARGE, SEX, MEDS } from '../taxonomy.js';
 import { tipFor } from '../content/tips.js';
 import { moonPhase, moonCycleType } from '../moon.js';
 import { BUNNY_MASCOT, BUNNY_CHEER } from '../art.js';
+import { backupAvailable, openRestoreSheet } from './backup-ui.js';
 
 /* V3 dashboard cards (meds / pain / science / meals / partner).
    Loaded dynamically and individually guarded: a missing or broken card
@@ -358,6 +359,7 @@ export default {
             <h2>Welcome to Cycle</h2>
             <p>Log your first period and you'll see predictions, your fertile window and daily insights here. Everything stays private, on this device.</p>
             <button type="button" class="btn btn-primary" data-act="go-log">Log your period</button>
+            ${backupAvailable() ? '<button type="button" class="btn onboard-restore" data-act="restore-backup">Restore from a backup</button>' : ''}
           </div>`;
       } else {
         main = ringHTML(state, preds, logs || [], today) + statusCardsHTML(state, preds, today);
@@ -396,6 +398,10 @@ export default {
       </div>`;
 
     for (const wire of cards.wires) wire(el);
+
+    el.querySelectorAll('[data-act="restore-backup"]').forEach((btn) => {
+      btn.addEventListener('click', () => openRestoreSheet());
+    });
 
     el.querySelectorAll('[data-act="go-log"]').forEach((btn) => {
       btn.addEventListener('click', () => {

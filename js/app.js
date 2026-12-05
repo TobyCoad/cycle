@@ -1,6 +1,7 @@
 // app.js — router/shell. Owner: Agent 1.
 import { initDB } from './db.js';
 import { checkReminders } from './reminders.js';
+import { initBackup } from './backup.js';
 import today from './ui/today.js';
 import log from './ui/log.js';
 import calendar from './ui/calendar.js';
@@ -68,6 +69,19 @@ async function boot() {
   }
 
   await renderScreen('today');
+
+  try {
+    initBackup();
+  } catch (err) {
+    console.error('initBackup failed:', err);
+  }
+
+  // Ask the browser to exempt this app's storage from automatic eviction.
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persisted()
+      .then((already) => (already ? true : navigator.storage.persist()))
+      .catch(() => {});
+  }
 
   if ('serviceWorker' in navigator) {
     initUpdates().catch(err => {

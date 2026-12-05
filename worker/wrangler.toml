@@ -1,0 +1,9 @@
+name = "cycle-backup"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+send_metrics = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cycle-backup"
+database_id = "ac3ab2f5-add8-4497-a3d8-4c981af2eaaf"

@@ -171,7 +171,7 @@ function buildReportHTML(logs, settings) {
   <h2>Notes</h2>
   ${notesTable}
 
-  <footer>Generated locally — data never leaves this device.</footer>
+  <footer>Generated locally on this device.</footer>
 </body>
 </html>`;
 }

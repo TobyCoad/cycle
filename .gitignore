@@ -1,2 +1,4 @@
 SPEC.md
 .claude/
+worker/node_modules/
+worker/.wrangler/
