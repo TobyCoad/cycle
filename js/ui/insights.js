@@ -5,6 +5,7 @@ import { getAllLogs, getSettings, addDays, diffDays } from '../db.js';
 import { getCycles, getPeriods, cycleStats, cycleDayProfile } from '../model.js';
 import { SYMPTOMS, MOODS, SEX } from '../taxonomy.js';
 import { openReport } from './report.js';
+import { scoreboard, CHECKPOINTS } from '../models/score.js';
 import { BUNNY_SLEEPY, SPARKLES } from '../art.js';
 
 /* ---------------- helpers ---------------- */
@@ -445,6 +446,51 @@ function chartEmptyHTML(msg) {
   return `<p class="ins-chart-empty">${esc(msg)}</p>`;
 }
 
+/* ---------------- prediction lab ---------------- */
+
+function labHTML(sb) {
+  const range = (o) => (o.start && o.end && o.start !== o.end
+    ? ` <span class="lab-range">${esc(fmtShort(o.start))} – ${esc(fmtShort(o.end))}</span>` : '');
+  const off = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toFixed(1));
+
+  let current = '';
+  if (sb.current) {
+    const c = sb.current;
+    const ov = c.phase.ovulationDay
+      ? ` <span class="lab-range">ovulation around day ${c.phase.ovulationDay}</span>` : '';
+    current = `
+      <div class="lab-now">
+        <div class="lab-now-title">Next period, by each method</div>
+        <div class="lab-now-row"><span>Bayesian</span><strong>${esc(fmtShort(c.bayes.date))}</strong>${range(c.bayes)}</div>
+        <div class="lab-now-row"><span>Phase model</span><strong>${esc(fmtShort(c.phase.date))}</strong>${range(c.phase)}${ov}</div>
+        <div class="lab-now-row"><span>Simple average</span><strong>${esc(fmtShort(c.average.date))}</strong></div>
+      </div>`;
+  }
+
+  let table;
+  if (sb.cyclesScored > 0) {
+    table = `
+      <table class="lab-table">
+        <thead><tr><th>Days off, predicting on</th>${CHECKPOINTS.map((k) => `<th>Day ${k + 1}</th>`).join('')}<th>In range</th></tr></thead>
+        <tbody>${sb.rows.map((r) => `
+          <tr${r.id === 'bayes' ? ' class="lab-primary"' : ''}>
+            <td>${esc(r.label)}<span class="lab-tag">${esc(r.note)}</span></td>
+            ${CHECKPOINTS.map((k) => `<td>${off(r.error[k])}</td>`).join('')}
+            <td>${r.inRange == null ? '—' : Math.round(r.inRange * 100) + '%'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <p class="lab-foot">${sb.cyclesScored} cycle${sb.cyclesScored === 1 ? '' : 's'} scored${
+        sb.cyclesSkipped ? `, ${sb.cyclesSkipped} left out as a probable missed log` : ''}.
+        Lower is better; “in range” should sit near 80%. The phase model sharpens when you log
+        temperature, ovulation tests or discharge — ${sb.signalDays} such day${sb.signalDays === 1 ? '' : 's'} in these cycles.
+        These are estimates, not contraception or medical advice.</p>`;
+  } else {
+    table = chartEmptyHTML('Scores appear once two cycles are complete — each method is then tested on what it would have predicted, using only what you had logged by that day.');
+  }
+  return current + table;
+}
+
 /* ---------------- screen module ---------------- */
 
 export default {
@@ -580,6 +626,20 @@ export default {
           : 'Patterns unlock after your first completed cycle. Keep logging sex & drive on the Log screen in the meantime.');
       }
       body += sectionHTML('Sex & desire', 'How often, by cycle phase (% of completed cycles)', sexBody);
+    }
+
+    // Prediction lab — never let a scoring problem take the screen down.
+    if (cycles.length && settings.mode !== 'pregnancy') {
+      try {
+        const sb = scoreboard(logs, settings);
+        if (sb) {
+          body += sectionHTML('Prediction lab',
+            'Three ways of predicting your period, tested side by side on your own history',
+            labHTML(sb));
+        }
+      } catch (err) {
+        console.error('Prediction lab failed:', err);
+      }
     }
 
     el.innerHTML = `

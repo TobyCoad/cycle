@@ -52,6 +52,7 @@ function hasOtherData(log) {
   if (Array.isArray(log.moods) && log.moods.length) return true;
   if (Array.isArray(log.meds) && log.meds.length) return true;
   if (log.discharge != null && log.discharge !== '') return true;
+  if (log.ovulationTest) return true;
   if (log.painLevel != null) return true;
   if (log.temperature != null) return true;
   if (log.weight != null) return true;

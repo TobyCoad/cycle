@@ -246,3 +246,84 @@
   color: var(--cherry, #8f1d2c);
   line-height: 1.5;
 }
+
+/* ---------- prediction lab ---------- */
+.lab-now {
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--cream);
+}
+.lab-now-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.lab-now-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 4px 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.lab-now-row > span:first-child {
+  flex: 0 0 112px;
+  color: var(--muted);
+}
+.lab-now-row strong {
+  font-family: var(--display-font);
+  font-size: 16px;
+  color: var(--cherry);
+}
+.lab-range {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.lab-table th {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: right;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.lab-table th:first-child,
+.lab-table td:first-child {
+  text-align: left;
+}
+.lab-table td {
+  text-align: right;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+.lab-table tr:last-child td {
+  border-bottom: none;
+}
+.lab-primary td {
+  font-weight: 700;
+  color: var(--cherry);
+}
+.lab-tag {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.lab-foot {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 10px 0 0;
+}

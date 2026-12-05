@@ -132,6 +132,12 @@ function ringHTML(state, preds, logs, today) {
 
 /* ---------- status cards ---------- */
 
+function rangeText(preds) {
+  const r = preds && preds.range;
+  if (!r || !r.start || !r.end || r.start === r.end) return '';
+  return ` · most likely ${esc(fmtShort(r.start))} – ${esc(fmtShort(r.end))}`;
+}
+
 function statusCardsHTML(state, preds, today) {
   const cards = [];
   const overdue = Math.max(0, preds.overdueDays || 0);
@@ -158,7 +164,7 @@ function statusCardsHTML(state, preds, today) {
       <div class="card status-card status-grad">
         <div class="status-kicker">Period</div>
         <div class="status-title">${title}</div>
-        <div class="status-sub">Expected ${esc(fmtShort(preds.nextPeriodStart))}${preds.irregular ? ' · cycles look irregular, prediction is approximate' : ''}</div>
+        <div class="status-sub">Expected ${esc(fmtShort(preds.nextPeriodStart))}${rangeText(preds)}${preds.irregular ? ' · cycles look irregular, prediction is approximate' : ''}</div>
       </div>`);
   }
 

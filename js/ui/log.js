@@ -1,14 +1,14 @@
 // Log screen — owner: Agent 2
 // Date-picker + taxonomy chip sections + measurements + notes. Autosaves via putLog.
 import { getLog, putLog, todayStr, addDays } from '../db.js';
-import { FLOWS, SYMPTOMS, MOODS, DISCHARGE, SEX, MEDS, PAIN_LEVELS } from '../taxonomy.js';
+import { FLOWS, SYMPTOMS, MOODS, DISCHARGE, OVULATION_TEST, SEX, MEDS, PAIN_LEVELS } from '../taxonomy.js';
 import { BUNNY_MASCOT, SPARKLES } from '../art.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const FLOW_DROPS = { spotting: '🩸', light: '💧', medium: '💧💧', heavy: '💧💧💧' };
-const SINGLE_FIELDS = { flow: true, discharge: true };
+const SINGLE_FIELDS = { flow: true, discharge: true, ovulationTest: true };
 
 // Module state — survives the app's re-render on 'data-changed' after every save.
 let curDate = null;
@@ -131,6 +131,7 @@ function screenHTML(log, today) {
       ${sectionCard('Symptoms', 'symptoms', SYMPTOMS, log)}
       ${sectionCard('Mood', 'moods', MOODS, log)}
       ${sectionCard('Discharge', 'discharge', DISCHARGE, log)}
+      ${sectionCard('Ovulation test', 'ovulationTest', OVULATION_TEST, log)}
       ${sectionCard('Sex & drive', 'sex', SEX, log)}
 
       <div class="card lg-section">

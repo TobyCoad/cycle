@@ -53,6 +53,18 @@ Your data lives in this browser's IndexedDB. **Phones can clear a web app's stor
 - Store the file somewhere safe (Files app, private cloud folder — your choice).
 - Restore it via **Settings → Data → Import** (this replaces all current data).
 
+## How predictions work
+
+Three predictors run on the device; none of them sends anything anywhere.
+
+- **Bayesian cycle model** (`js/models/bayes.js`) — drives every date in the app. Each person's cycle length is Normal with their own mean and spread, drawn from a population prior, so it works from zero cycles and sharpens with data. It models the chance that a logged cycle hides a period that was never logged, down-weights old cycles, and gives an 80% range as well as a date. Exact inference on a grid.
+- **Phase model** (`js/models/phase.js`) — runs in the background for comparison. A left-to-right hidden semi-Markov model (follicular phase, then luteal phase, each with its own personal duration distribution) that places ovulation from basal temperature, ovulation tests and discharge, then predicts the period from the luteal length it has learned.
+- **Simple average** — the original recent-weighted mean, kept as the baseline.
+
+**Insights → Prediction lab** scores all three by walk-forward replay: for each completed cycle, each model predicts on cycle days 1, 15 and 22 using only what had been logged by that day. Priors are fixed defaults taken from published population figures, not fitted to a dataset and never tuned on the user's data.
+
+`node tools/simulate.mjs` runs the same scoreboard over simulated histories. It checks the code and shows the expected pattern; it is not evidence about real people. None of this makes the app suitable as contraception.
+
 ## Notification limitations (honest version)
 
 Reminders (period due, fertile window, ovulation, pill) are computed and shown **when you open the app**. On iOS, an installed web app cannot wake itself up in the background to push a notification — true push requires a push server, and this app deliberately has none. So treat reminders as "shown at launch", and open the app daily (or enable the daily log reminder) for best results.

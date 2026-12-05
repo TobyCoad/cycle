@@ -23,7 +23,10 @@
   <script type="module">
     import { addDays, diffDays, todayStr } from './js/db.js';
     import { getPeriods, getCycles, cycleStats, currentState } from './js/model.js';
-    import { predictions } from './js/predict.js';
+    import { predictions, averagePredictions } from './js/predict.js';
+    import { fitCycleModel, replayCycleModel, summarize, looksSkipped, L_MIN } from './js/models/bayes.js';
+    import { buildCycleObs, fitPhaseModel, phasePredict } from './js/models/phase.js';
+    import { scoreboard } from './js/models/score.js';
 
     const results = [];
     function assert(name, cond, detail) {
@@ -118,8 +121,8 @@
 
     // ---- 15: single period fallback ----
     const single = mkLogs(['2026-02-01'], 4);
-    const prS = predictions(single, {}, '2026-02-10');
-    assert('single period: fallback avgCycle 28, prediction start+28, low confidence',
+    const prS = averagePredictions(single, {}, '2026-02-10');
+    assert('old average, single period: fallback avgCycle 28, prediction start+28, low confidence',
            prS !== null && prS.avgCycle === 28 && prS.nextPeriodStart === '2026-03-01' &&
            prS.confidence === 'low' && prS.irregular === true,
            JSON.stringify(prS));
@@ -137,8 +140,8 @@
            `overdueDays=${prOv.overdueDays} next=${prOv.nextPeriodStart}`);
 
     // ---- 18: stale data projects forward ----
-    const prProj = predictions(overdueLogs, {}, '2026-05-01');
-    assert('long-stale data rolls prediction forward past today, overdue resets',
+    const prProj = averagePredictions(overdueLogs, {}, '2026-05-01');
+    assert('old average: long-stale data rolls prediction forward past today, overdue resets',
            prProj.nextPeriodStart === '2026-05-21' && prProj.overdueDays === 0,
            `next=${prProj.nextPeriodStart} overdue=${prProj.overdueDays}`);
 
@@ -146,15 +149,15 @@
     // cycle lengths oldest->recent: 26, 28, 30. Unweighted mean 28;
     // recency-weighted (1,2,3) = 172/6 = 28.67 -> 29.
     const wLogs = mkLogs(['2026-01-01', '2026-01-27', '2026-02-24', '2026-03-26'], 5);
-    const prW = predictions(wLogs, {}, '2026-03-31');
-    assert('avgCycle is recency-weighted (29, not 28)',
+    const prW = averagePredictions(wLogs, {}, '2026-03-31');
+    assert('old average: avgCycle is recency-weighted (29, not 28)',
            prW.avgCycle === 29 && prW.nextPeriodStart === addDays('2026-03-26', 29),
            `avgCycle=${prW.avgCycle} next=${prW.nextPeriodStart}`);
 
     // ---- 20: clamps ----
     const longLogs = mkLogs(['2026-01-01', '2026-03-22', '2026-06-10'], 5); // 80-day gaps
-    const prL = predictions(longLogs, {}, '2026-06-15');
-    eq('avgCycle clamped to 60', prL.avgCycle, 60);
+    const prL = averagePredictions(longLogs, {}, '2026-06-15');
+    eq('old average: avgCycle clamped to 60', prL.avgCycle, 60);
 
     // ---- 21: currentState with real today ----
     const t = todayStr();
@@ -237,6 +240,116 @@
     eq('cycleDayProfile: unlogged cycle day -> null averages, n 0',
        prof[5], { day: 6, avgPain: null, maxPain: null, avgFlow: null, n: 0 });
     eq('cycleDayProfile: empty logs -> empty array', cycleDayProfile([]), []);
+
+    // ---- Bayesian cycle model (primary predictor) ----
+    eq('old average still matches the new model on perfectly regular data',
+       averagePredictions(regLogs, {}, '2026-03-05').nextPeriodStart, pr.nextPeriodStart);
+    assert('predictions carries an 80% range around the date',
+           pr.model === 'bayes' && pr.range.start <= pr.nextPeriodStart && pr.range.end >= pr.nextPeriodStart &&
+           diffDays(pr.range.start, pr.range.end) >= 1 && diffDays(pr.range.start, pr.range.end) <= 12,
+           JSON.stringify(pr.range));
+    const prS2 = predictions(single, {}, '2026-02-10');
+    assert('bayes, single period: falls back to the population cycle (29), low confidence',
+           prS2.avgCycle === 29 && prS2.nextPeriodStart === '2026-03-02' && prS2.confidence === 'low' && prS2.irregular === true,
+           JSON.stringify(prS2));
+    const prStale = predictions(overdueLogs, {}, '2026-05-01');
+    assert('bayes: long-stale data rolls the prediction forward, overdue resets',
+           prStale.nextPeriodStart >= '2026-05-01' && prStale.overdueDays === 0 &&
+           prStale.range.start <= prStale.nextPeriodStart && prStale.range.end >= prStale.nextPeriodStart,
+           JSON.stringify(prStale));
+
+    const fitNone = fitCycleModel([]);
+    eq('bayes: no cycles -> population median 29', summarize(fitNone.pmf, 0).median, 29);
+    eq('bayes: stated usual length is respected with no data',
+       summarize(fitCycleModel([], { statedLength: 33 }).pmf, 0).median, 33);
+    const fitReg = fitCycleModel([28, 28, 28, 28, 28, 28]);
+    const sumReg = summarize(fitReg.pmf, 0);
+    assert('bayes: six 28-day cycles -> median 28 with a tight range',
+           sumReg.median === 28 && sumReg.lo >= 26 && sumReg.hi <= 30, JSON.stringify(sumReg));
+    const fitWide = summarize(fitCycleModel([24, 33, 27, 35, 25, 31]).pmf, 0);
+    assert('bayes: variable cycles -> wider range than regular ones',
+           (fitWide.hi - fitWide.lo) > (sumReg.hi - sumReg.lo) + 3, JSON.stringify(fitWide));
+    const few = summarize(fitCycleModel([34]).pmf, 0).median;
+    assert('bayes: one long cycle is pulled part-way toward the population (shrinkage)',
+           few > 29 && few < 34, `median=${few}`);
+
+    // one missed period log: 28,28,28,56,28,28
+    const skipStarts = ['2026-01-01', '2026-01-29', '2026-02-26', '2026-03-26', '2026-05-21', '2026-06-18', '2026-07-16'];
+    const skipLogs = mkLogs(skipStarts, 5);
+    const prSkipNew = predictions(skipLogs, {}, '2026-07-20');
+    const prSkipOld = averagePredictions(skipLogs, {}, '2026-07-20');
+    assert('bayes: a missed period log does not drag the prediction late (old average does)',
+           prSkipNew.avgCycle === 28 && prSkipOld.avgCycle >= 31 && prSkipNew.irregular === false,
+           `new=${prSkipNew.avgCycle} old=${prSkipOld.avgCycle} irregular=${prSkipNew.irregular}`);
+    assert('looksSkipped flags a doubled cycle but not a merely long one',
+           looksSkipped(56, 28) === true && looksSkipped(36, 28) === false);
+    const late = summarize(fitReg.pmf, 33);
+    assert('bayes: once day 33 passes with no period, the estimate moves past day 33',
+           late.median >= 33 && late.lo >= 33, JSON.stringify(late));
+    const replay = replayCycleModel([30, 30, 30]);
+    assert('bayes replay: one fit per step, first uses no data, last matches a direct fit',
+           replay.length === 4 && summarize(replay[0].pmf, 0).median === 29 &&
+           summarize(replay[3].pmf, 0).median === summarize(fitCycleModel([30, 30, 30]).pmf, 0).median);
+    let pmfSum = 0;
+    for (const p of fitReg.pmf) pmfSum += p;
+    assert('bayes: predictive distribution sums to 1', Math.abs(pmfSum - 1) < 1e-9, pmfSum);
+
+    // ---- phase model (hidden semi-Markov, background) ----
+    // Seven cycles: ovulation day varies (12..20), luteal phase fixed at 13 days,
+    // LH test positive the day before and the day of ovulation.
+    const ovDays = [14, 18, 12, 20, 15, 17, 13];
+    const phaseLogs = [];
+    let pStart = '2025-06-01';
+    const pStarts = [];
+    for (const f of ovDays) {
+      pStarts.push(pStart);
+      for (let i = 0; i < 4; i++) phaseLogs.push({ date: addDays(pStart, i), flow: 'medium' });
+      for (let d = 9; d <= f + 1; d++) {
+        phaseLogs.push({ date: addDays(pStart, d - 1), ovulationTest: (d === f - 1 || d === f) ? 'positive' : 'negative' });
+      }
+      phaseLogs.push({ date: addDays(pStart, f - 3), discharge: 'eggwhite' });
+      pStart = addDays(pStart, f + 13);
+    }
+    // open cycle: period, then positive tests on days 19-20 (ovulation ~day 20 -> length ~33)
+    for (let i = 0; i < 4; i++) phaseLogs.push({ date: addDays(pStart, i), flow: 'medium' });
+    for (let d = 9; d <= 21; d++) {
+      phaseLogs.push({ date: addDays(pStart, d - 1), ovulationTest: (d === 19 || d === 20) ? 'positive' : 'negative' });
+    }
+    phaseLogs.sort((a, b) => (a.date < b.date ? -1 : 1));
+    const pCycles = getCycles(phaseLogs);
+    const pObs = buildCycleObs(phaseLogs, pCycles);
+    assert('phase: observations are grouped per cycle with 1-based days',
+           pObs.length === 8 && pObs[0].obs[0].day === 9 && pObs[0].obs.some(o => o.mucus === 2) &&
+           pObs[0].obs.some(o => o.lh === 1), JSON.stringify(pObs[0].obs.slice(0, 3)));
+    const pParams = fitPhaseModel(pObs.slice(0, 7));
+    assert('phase: learns a luteal phase near 13 days from LH-marked cycles',
+           Math.abs(pParams.muL - 13) < 0.8 && pParams.n === 7, JSON.stringify(pParams));
+    const pPred = phasePredict(pParams, pObs[7], 21);
+    const pSum = summarize(pPred.pmf, 21);
+    const bSum = summarize(fitCycleModel(ovDays.map(f => f + 13)).pmf, 21);
+    assert('phase: a late LH surge moves the prediction to about ovulation + luteal (33)',
+           Math.abs(pSum.median - 33) <= 1 && pPred.pOvulated > 0.9 && Math.abs(pPred.ovulationDay - 20) <= 1,
+           `median=${pSum.median} ov=${pPred.ovulationDay} pOv=${pPred.pOvulated}`);
+    assert('phase: with ovulation pinned its range is tighter than the calendar-only model',
+           (pSum.hi - pSum.lo) < (bSum.hi - bSum.lo), `phase=${pSum.lo}-${pSum.hi} bayes=${bSum.lo}-${bSum.hi}`);
+    const pBlind = summarize(phasePredict(fitPhaseModel(buildCycleObs(regLogs, getCycles(regLogs)).slice(0, 2)),
+                                          { obs: [] }, 0).pmf, 0);
+    assert('phase: with no body signals it still predicts near the usual length',
+           Math.abs(pBlind.median - 28) <= 1, JSON.stringify(pBlind));
+
+    // ---- scoreboard ----
+    eq('scoreboard: null when nothing is logged', scoreboard([], {}, '2026-01-01'), null);
+    const sb = scoreboard(phaseLogs, {}, addDays(pStart, 21));
+    assert('scoreboard: three models, six cycles scored, live predictions present',
+           sb.rows.length === 3 && sb.cyclesScored === 6 && sb.current && sb.current.bayes.date && sb.current.phase.date,
+           JSON.stringify({ n: sb.cyclesScored, cur: sb.current }));
+    const errOf = (id) => sb.rows.find(r => r.id === id).error[21];
+    assert('scoreboard: with LH tests logged, the phase model beats both others by day 22',
+           errOf('phase') < errOf('bayes') && errOf('phase') < errOf('average') && errOf('phase') < 1.5,
+           `phase=${errOf('phase')} bayes=${errOf('bayes')} average=${errOf('average')}`);
+    const sbSkip = scoreboard(skipLogs, {}, '2026-07-20');
+    assert('scoreboard: a probable missed-log cycle is left out of scoring',
+           sbSkip.cyclesSkipped === 1 && sbSkip.cyclesScored === 4, JSON.stringify(sbSkip));
 
     // ---- encrypted backup: recovery code + crypto ----
     const bk = await import('./js/backup.js');

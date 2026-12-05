@@ -1,6 +1,6 @@
 // sw.js — cache-first service worker. Owner: Agent 1.
 // Bump CACHE_VERSION on any deploy to invalidate the old cache.
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const CACHE_NAME = `periodtracker-${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -16,6 +16,9 @@ const PRECACHE = [
   'js/db.js',
   'js/model.js',
   'js/predict.js',
+  'js/models/bayes.js',
+  'js/models/phase.js',
+  'js/models/score.js',
   'js/taxonomy.js',
   'js/moon.js',
   'js/art.js',

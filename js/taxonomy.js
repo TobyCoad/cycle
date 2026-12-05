@@ -48,6 +48,11 @@ export const DISCHARGE = [
   { key: 'unusual',  label: 'Unusual',   emoji: '❗' }
 ];
 
+export const OVULATION_TEST = [
+  { key: 'negative', label: 'Negative', emoji: '➖' },
+  { key: 'positive', label: 'Positive', emoji: '➕' }
+];
+
 export const SEX = [
   { key: 'protected',    label: 'Protected sex',   emoji: '🛡️' },
   { key: 'unprotected',  label: 'Unprotected sex', emoji: '❤️‍🔥' },
