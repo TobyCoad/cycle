@@ -1,4 +1,6 @@
-// js/models/phase.js — phase model (runs in the background for comparison).
+// js/models/phase.js — phase model. Drives the app's dates for a cycle once an
+// ovulation test has been logged in it (see predict.js); otherwise it runs in
+// the background for comparison.
 //
 // A left-to-right hidden semi-Markov model of one cycle:
 //   follicular phase (period start .. ovulation day, f days)  ->  luteal phase (l days)
@@ -11,10 +13,11 @@
 // Because the chain is left-to-right with one change point, exact inference is
 // a sum over the ovulation day (and the luteal length).
 //
-// Population priors and emission tables are literature-informed defaults, not
-// fitted to a dataset: follicular 16.9 d, luteal 12.4 d (Bull et al. 2019), a
-// 0.3 C temperature rise after ovulation, LH surge on the day before/of
-// ovulation, fertile-type discharge in the days up to ovulation.
+// The duration constants were fitted on real cycles (Fehring's Marquette
+// dataset, see research/README.md) and checked on women held back from the
+// fit. The emission tables are literature-informed defaults and have not been
+// fitted: a 0.3 C temperature rise after ovulation, LH surge on the day
+// before/of ovulation, fertile-type discharge in the days up to ovulation.
 
 import { diffDays } from '../db.js';
 import { L_MIN, L_MAX, looksSkipped } from './bayes.js';
@@ -22,11 +25,15 @@ import { L_MIN, L_MAX, looksSkipped } from './bayes.js';
 const F_MIN = 6, F_MAX = 70;       // ovulation cycle day (1-based) = follicular length
 const LUT_MIN = 5, LUT_MAX = 20;
 
-const POP_MU_F = 16.9, POP_MU_F_SD = 3.5;
-const POP_SD_F = 3.0, POP_SD_F_NU = 3;
-const POP_MU_L = 12.4, POP_MU_L_SD = 1.7;
-const SD_L = 1.5;
-const FORGET = 0.94;
+// Population constants. fitPhaseModel takes an optional override object so
+// research/ can test other values; the app always uses these.
+export const PHASE_DEFAULTS = {
+  POP_MU_F: 15.5, POP_MU_F_SD: 2.5,   // personal mean ovulation day
+  POP_SD_F: 3.0, POP_SD_F_NU: 3,      // its cycle-to-cycle spread (prior value, prior weight)
+  POP_MU_L: 13.4, POP_MU_L_SD: 1.7,   // personal mean luteal length
+  SD_L: 1.5, SD_L_NU: 2,              // luteal spread, learned per person (weight 0 = fixed)
+  FORGET: 0.97
+};
 
 const TEMP_SHIFT = 0.30;           // C, sustained rise after ovulation
 const TEMP_SD = 0.13;              // day-to-day reading noise
@@ -126,12 +133,14 @@ function obsLogLik(obs, f, maxDay, base, info) {
 }
 
 // fitPhaseModel(completed cycles from buildCycleObs, oldest first) -> personal parameters.
-export function fitPhaseModel(done) {
+export function fitPhaseModel(done, cfg) {
+  const { POP_MU_F, POP_MU_F_SD, POP_SD_F, POP_SD_F_NU, POP_MU_L, POP_MU_L_SD, SD_L, SD_L_NU, FORGET } =
+    cfg ? Object.assign({}, PHASE_DEFAULTS, cfg) : PHASE_DEFAULTS;
   const typical = median((done || []).map((c) => c.length));
   const use = (done || []).filter((c) =>
     c.length >= F_MIN + LUT_MIN && c.length <= F_MAX + LUT_MAX && !looksSkipped(c.length, typical));
 
-  let muF = POP_MU_F, sdF = POP_SD_F, muL = POP_MU_L, base = null;
+  let muF = POP_MU_F, sdF = POP_SD_F, muL = POP_MU_L, sdL = SD_L, base = null;
   const n = use.length;
   const w = use.map((_, i) => Math.pow(FORGET, n - 1 - i));
   let sw = 0;
@@ -148,8 +157,8 @@ export function fitPhaseModel(done) {
 
   for (let iter = 0; n && iter < 6; iter++) {
     const pF = normPmf(F_MIN, F_MAX, muF, sdF);
-    const pL = normPmf(LUT_MIN, LUT_MAX, muL, SD_L);
-    let sF = 0, sL = 0, sVar = 0, sBase = 0, wBase = 0;
+    const pL = normPmf(LUT_MIN, LUT_MAX, muL, sdL);
+    let sF = 0, sL = 0, sVar = 0, sVarL = 0, sBase = 0, wBase = 0;
     for (let ci = 0; ci < n; ci++) {
       const c = use[ci];
       const fHi = Math.min(F_MAX, c.length - LUT_MIN);
@@ -170,31 +179,36 @@ export function fitPhaseModel(done) {
         sF += w[ci] * p * f;
         sL += w[ci] * p * (c.length - f);
         sVar += w[ci] * p * (f - muF) * (f - muF);
+        sVarL += w[ci] * p * (c.length - f - muL) * (c.length - f - muL);
         obsLogLik(c.obs, f, c.length, base, info);
         if (info.n) { sBase += w[ci] * p * info.n * info.mean; wBase += w[ci] * p * info.n; }
       }
     }
     muF = (POP_MU_F * precF + sF / (sdF * sdF)) / (precF + sw / (sdF * sdF));
-    muL = (POP_MU_L * precL + sL / (SD_L * SD_L)) / (precL + sw / (SD_L * SD_L));
+    muL = (POP_MU_L * precL + sL / (sdL * sdL)) / (precL + sw / (sdL * sdL));
     sdF = Math.sqrt((POP_SD_F_NU * POP_SD_F * POP_SD_F + sVar) / (POP_SD_F_NU + sw + 2));
+    if (SD_L_NU > 0) sdL = Math.sqrt((SD_L_NU * SD_L * SD_L + sVarL) / (SD_L_NU + sw + 2));
     base = wBase > 0 ? sBase / wBase : null;
   }
 
   // Widen the predictive spread by what is still unknown about the personal means.
   const varMuF = 1 / (precF + sw / (sdF * sdF));
-  const varMuL = 1 / (precL + sw / (SD_L * SD_L));
+  const varMuL = 1 / (precL + sw / (sdL * sdL));
   return {
-    muF, sdF, muL, sdL: SD_L, base, n,
+    muF, sdF, muL, sdL, base, n,
     sdFPred: Math.sqrt(sdF * sdF + varMuF),
-    sdLPred: Math.sqrt(SD_L * SD_L + varMuL)
+    sdLPred: Math.sqrt(sdL * sdL + varMuL)
   };
 }
 
-// phasePredict(params, the open cycle from buildCycleObs, elapsed days since its start)
+// phasePredict(params, the open cycle from buildCycleObs, elapsed days since its start [, opts])
 //   -> { pmf over cycle length (same indexing as the Bayesian model), ovulationDay,
 //        pOvulated, ovulationSharp }
 // Uses only observations up to today and the fact that no period has come yet.
-export function phasePredict(params, cur, elapsed) {
+// opts.untruncated keeps lengths that have already passed, so the caller can
+// tell "due on day 30" from "it is day 33 and it has not come".
+export function phasePredict(params, cur, elapsed, opts) {
+  const keepPast = !!(opts && opts.untruncated);
   const today = elapsed + 1; // 1-based cycle day
   const pF = normPmf(F_MIN, F_MAX, params.muF, params.sdFPred);
   const pL = normPmf(LUT_MIN, LUT_MAX, params.muL, params.sdLPred);
@@ -213,7 +227,7 @@ export function phasePredict(params, cur, elapsed) {
     const a = Math.exp(wf[f - F_MIN] - max);
     for (let l = LUT_MIN; l <= LUT_MAX; l++) {
       const len = f + l;
-      if (len < elapsed) continue; // the period would already have come
+      if (!keepPast && len < elapsed) continue; // the period would already have come
       const p = a * pL[l - LUT_MIN];
       pmf[Math.min(L_MAX, Math.max(L_MIN, len)) - L_MIN] += p;
       pf[f - F_MIN] += p;

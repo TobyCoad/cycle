@@ -57,11 +57,13 @@ Your data lives in this browser's IndexedDB. **Phones can clear a web app's stor
 
 Three predictors run on the device; none of them sends anything anywhere.
 
-- **Bayesian cycle model** (`js/models/bayes.js`) — drives every date in the app. Each person's cycle length is Normal with their own mean and spread, drawn from a population prior, so it works from zero cycles and sharpens with data. It models the chance that a logged cycle hides a period that was never logged, down-weights old cycles, and gives an 80% range as well as a date. Exact inference on a grid.
-- **Phase model** (`js/models/phase.js`) — runs in the background for comparison. A left-to-right hidden semi-Markov model (follicular phase, then luteal phase, each with its own personal duration distribution) that places ovulation from basal temperature, ovulation tests and discharge, then predicts the period from the luteal length it has learned.
+- **Bayesian cycle model** (`js/models/bayes.js`) — sets the dates from period history alone. Each person's cycle length is Normal with their own mean and spread, drawn from a population prior, so it works from zero cycles and sharpens with data. It models the chance that a logged cycle hides a period that was never logged, down-weights old cycles, and gives an 80% range as well as a date. Exact inference on a grid.
+- **Ovulation (phase) model** (`js/models/phase.js`) — takes over a cycle's dates once an ovulation test is logged in it, and otherwise runs in the background. A left-to-right hidden semi-Markov model (follicular phase, then luteal phase, each with its own personal duration distribution) that places ovulation from ovulation tests, basal temperature and discharge, then predicts the period from the luteal length it has learned.
 - **Simple average** — the original recent-weighted mean, kept as the baseline.
 
-**Insights → Prediction lab** scores all three by walk-forward replay: for each completed cycle, each model predicts on cycle days 1, 15 and 22 using only what had been logged by that day. Priors are fixed defaults taken from published population figures, not fitted to a dataset and never tuned on the user's data.
+**Insights → Prediction lab** scores all three by walk-forward replay: for each completed cycle, each model predicts on cycle days 1, 15 and 22 using only what had been logged by that day. Nothing is ever tuned on the user's own data.
+
+Both models were checked on real cycles (159 women, 1,665 cycles; see `research/`). From period dates alone nothing tested beat the Bayesian model — re-fitted constants, heavier-tailed versions and four machine-learning regressors all landed within noise of it. With ovulation tests the phase model was about 0.7 days closer by cycle day 22, which is why it takes over once a test is logged. Its duration constants are fitted on that dataset; the Bayesian model's priors and the temperature and discharge tables are defaults from published figures.
 
 `node tools/simulate.mjs` runs the same scoreboard over simulated histories. It checks the code and shows the expected pattern; it is not evidence about real people. None of this makes the app suitable as contraception.
 

@@ -21,7 +21,7 @@ const FIT_WINDOW = 30;   // cycles the phase model learns from (older ones weigh
 
 export const MODELS = [
   { id: 'bayes', label: 'Bayesian', note: 'in use' },
-  { id: 'phase', label: 'Phase model', note: 'background' },
+  { id: 'phase', label: 'Ovulation model', note: 'takes over after a test' },
   { id: 'average', label: 'Simple average', note: 'the old method' }
 ];
 

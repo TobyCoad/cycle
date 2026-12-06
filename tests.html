@@ -294,7 +294,7 @@
     for (const p of fitReg.pmf) pmfSum += p;
     assert('bayes: predictive distribution sums to 1', Math.abs(pmfSum - 1) < 1e-9, pmfSum);
 
-    // ---- phase model (hidden semi-Markov, background) ----
+    // ---- phase model (hidden semi-Markov; takes over once a test is logged) ----
     // Seven cycles: ovulation day varies (12..20), luteal phase fixed at 13 days,
     // LH test positive the day before and the day of ovulation.
     const ovDays = [14, 18, 12, 20, 15, 17, 13];
@@ -336,6 +336,32 @@
                                           { obs: [] }, 0).pmf, 0);
     assert('phase: with no body signals it still predicts near the usual length',
            Math.abs(pBlind.median - 28) <= 1, JSON.stringify(pBlind));
+
+    // ---- handover: Bayesian until an ovulation test is logged in the open cycle ----
+    const hoEarly = predictions(phaseLogs, {}, addDays(pStart, 5));
+    assert('handover: before any test in this cycle the Bayesian model sets the date',
+           hoEarly.model === 'bayes', hoEarly.model);
+    const hoLate = predictions(phaseLogs, {}, addDays(pStart, 21));
+    assert('handover: after a positive test the date is ovulation + luteal (about day 33)',
+           hoLate.model === 'phase' && Math.abs(diffDays(pStart, hoLate.nextPeriodStart) - 33) <= 1 &&
+           hoLate.cycleLength === diffDays(pStart, hoLate.nextPeriodStart) && hoEarly.cycleLength === hoEarly.avgCycle,
+           `${hoLate.model} ${diffDays(pStart, hoLate.nextPeriodStart)}`);
+    assert('handover: ovulation and the fertile window come from the test, not a countback',
+           Math.abs(diffDays(pStart, hoLate.ovulationDate) - 19) <= 1 &&
+           hoLate.fertileStart === addDays(hoLate.ovulationDate, -5) && hoLate.fertileEnd === addDays(hoLate.ovulationDate, 1),
+           hoLate.ovulationDate);
+    assert('handover: the range is tighter than the Bayesian one and holds the date',
+           diffDays(hoLate.range.start, hoLate.range.end) < diffDays(hoEarly.range.start, hoEarly.range.end) &&
+           hoLate.range.start <= hoLate.nextPeriodStart && hoLate.range.end >= hoLate.nextPeriodStart,
+           JSON.stringify([hoLate.range, hoEarly.range]));
+    assert('handover: the usual cycle length is still the Bayesian one',
+           hoLate.avgCycle === hoEarly.avgCycle && hoLate.futurePeriods[1].start === addDays(hoLate.nextPeriodStart, hoLate.avgCycle),
+           `${hoLate.avgCycle} ${hoEarly.avgCycle}`);
+    const hoOver = predictions(phaseLogs, {}, addDays(pStart, 35));
+    assert('handover: a period not arriving shows as late, it does not move the date',
+           hoOver.model === 'phase' && hoOver.nextPeriodStart === hoLate.nextPeriodStart && hoOver.overdueDays >= 1,
+           JSON.stringify([hoOver.nextPeriodStart, hoOver.overdueDays]));
+    eq('handover: cycles without tests are untouched', predictions(regLogs, {}, '2026-03-05').model, 'bayes');
 
     // ---- scoreboard ----
     eq('scoreboard: null when nothing is logged', scoreboard([], {}, '2026-01-01'), null);

@@ -462,7 +462,7 @@ function labHTML(sb) {
       <div class="lab-now">
         <div class="lab-now-title">Next period, by each method</div>
         <div class="lab-now-row"><span>Bayesian</span><strong>${esc(fmtShort(c.bayes.date))}</strong>${range(c.bayes)}</div>
-        <div class="lab-now-row"><span>Phase model</span><strong>${esc(fmtShort(c.phase.date))}</strong>${range(c.phase)}${ov}</div>
+        <div class="lab-now-row"><span>Ovulation model</span><strong>${esc(fmtShort(c.phase.date))}</strong>${range(c.phase)}${ov}</div>
         <div class="lab-now-row"><span>Simple average</span><strong>${esc(fmtShort(c.average.date))}</strong></div>
       </div>`;
   }
@@ -482,8 +482,9 @@ function labHTML(sb) {
       </table>
       <p class="lab-foot">${sb.cyclesScored} cycle${sb.cyclesScored === 1 ? '' : 's'} scored${
         sb.cyclesSkipped ? `, ${sb.cyclesSkipped} left out as a probable missed log` : ''}.
-        Lower is better; “in range” should sit near 80%. The phase model sharpens when you log
-        temperature, ovulation tests or discharge — ${sb.signalDays} such day${sb.signalDays === 1 ? '' : 's'} in these cycles.
+        Lower is better; “in range” should sit near 80%. The ovulation model sharpens when you log
+        ovulation tests, temperature or discharge — ${sb.signalDays} such day${sb.signalDays === 1 ? '' : 's'} in these cycles —
+        and takes over your dates for a cycle once you log an ovulation test in it.
         These are estimates, not contraception or medical advice.</p>`;
   } else {
     table = chartEmptyHTML('Scores appear once two cycles are complete — each method is then tested on what it would have predicted, using only what you had logged by that day.');

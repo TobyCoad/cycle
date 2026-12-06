@@ -1,0 +1,27 @@
+{
+  "normal": {
+    "priorMuSd": 3,
+    "sigmaMedian": 2,
+    "sigmaMuSlope": 0.1,
+    "jitterVar": 0.5
+  },
+  "t": {
+    "priorMuSd": 3,
+    "sigmaMedian": 1.7,
+    "sigmaMuSlope": 0.1,
+    "jitterVar": 0.25,
+    "family": "t",
+    "priorMu": 29,
+    "sigmaLogSd": 0.4,
+    "forget": 0.94
+  },
+  "contaminated": {
+    "priorMuSd": 3,
+    "sigmaMedian": 2,
+    "sigmaMuSlope": 0.1,
+    "jitterVar": 0.5,
+    "family": "contaminated",
+    "outRate": 0.02,
+    "outSd": 5
+  }
+}

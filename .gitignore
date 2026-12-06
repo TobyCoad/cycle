@@ -2,3 +2,5 @@ SPEC.md
 .claude/
 worker/node_modules/
 worker/.wrangler/
+research/data/
+research/out/*_features.json

@@ -85,7 +85,8 @@ function arcPath(cx, cy, r, a0, a1) {
 
 function ringHTML(state, preds, logs, today) {
   const size = 240, cx = size / 2, cy = size / 2, r = 96, sw = 15;
-  const n = Math.max(preds.avgCycle, state.cycleDay || 1);
+  const expected = preds.cycleLength || preds.avgCycle;
+  const n = Math.max(expected, state.cycleDay || 1);
   const per = 360 / n;
   const gap = Math.min(2.6, per * 0.18);
   const flowDates = new Set(logs.filter((l) => l && l.flow).map((l) => l.date));
@@ -125,7 +126,7 @@ function ringHTML(state, preds, logs, today) {
       <div class="ring-center">
         <div class="ring-phase">${esc(phase)}</div>
         <div class="ring-day">Day ${state.cycleDay}</div>
-        <div class="ring-sub">of ~${preds.avgCycle}-day cycle</div>
+        <div class="ring-sub">of ~${expected}-day cycle</div>
       </div>
     </div>`;
 }
@@ -135,7 +136,8 @@ function ringHTML(state, preds, logs, today) {
 function rangeText(preds) {
   const r = preds && preds.range;
   if (!r || !r.start || !r.end || r.start === r.end) return '';
-  return ` · most likely ${esc(fmtShort(r.start))} – ${esc(fmtShort(r.end))}`;
+  return ` · most likely ${esc(fmtShort(r.start))} – ${esc(fmtShort(r.end))}${
+    preds.model === 'phase' ? ' · using your ovulation test' : ''}`;
 }
 
 function statusCardsHTML(state, preds, today) {
